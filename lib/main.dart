@@ -130,8 +130,18 @@ class _HomePageState extends State<HomePage> {
       if (orderVal.isNotEmpty) 'order': orderVal,
     }).toString();
 
-    final text = await fetchText(url);
-    return parseSeriesList(text);
+    // Retry a few times: DNS may not be ready right after device boot.
+    Object? lastError;
+    for (var attempt = 0; attempt < 4; attempt++) {
+      try {
+        final text = await fetchText(url);
+        return parseSeriesList(text);
+      } catch (e) {
+        lastError = e;
+        await Future.delayed(const Duration(seconds: 2));
+      }
+    }
+    throw lastError ?? Exception('Gagal memuat data');
   }
 
   void _refreshSeries() {
