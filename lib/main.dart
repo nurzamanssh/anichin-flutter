@@ -33,7 +33,9 @@ List<SeriesCard> parseSeriesList(String html) {
       title: title.isNotEmpty
           ? title
           : (article.querySelector('h2')?.text ?? 'Unknown').trim(),
-      url: url.isNotEmpty ? url : '/',
+      url: url.isEmpty
+          ? baseUrl
+          : (url.startsWith('http') ? url : '$baseUrl$url'),
       kind: kind,
       status: status,
     );
@@ -132,7 +134,7 @@ class _HomePageState extends State<HomePage> {
 
     // Retry a few times: DNS may not be ready right after device boot.
     Object? lastError;
-    for (var attempt = 0; attempt < 4; attempt++) {
+    for (var attempt = 0; attempt < 6; attempt++) {
       try {
         final text = await fetchText(url);
         return parseSeriesList(text);
