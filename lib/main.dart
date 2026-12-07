@@ -1,6 +1,7 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:html/parser.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 void main() {
   runApp(const AnichinApp());
@@ -58,17 +59,26 @@ String? parseSynopsis(String html) {
   return desc.text.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
-List<String> parseEpisodes(String html) {
+class EpisodeLink {
+  final String label;
+  final String url;
+  EpisodeLink(this.label, this.url);
+}
+
+List<EpisodeLink> parseEpisodes(String html) {
   final document = parse(html);
   final list = document.querySelector('.eplister ul');
   if (list == null) return [];
-  final episodes = <String>[];
+  final episodes = <EpisodeLink>[];
   for (final li in list.querySelectorAll('li')) {
+    final a = li.querySelector('a');
+    final href = a?.attributes['href'] ?? '';
     final num = (li.querySelector('.epl-num')?.text ?? '').trim();
     final title = (li.querySelector('.epl-title')?.text ?? '').trim();
-    if (num.isNotEmpty || title.isNotEmpty) {
-      episodes.add(title.isNotEmpty ? '$num · $title' : num);
-    }
+    final label = title.isNotEmpty ? '$num · $title' : num;
+    if (label.isEmpty || href.isEmpty) continue;
+    final url = href.startsWith('http') ? href : '$baseUrl$href';
+    episodes.add(EpisodeLink(label, url));
   }
   return episodes;
 }
@@ -354,7 +364,7 @@ class _AnichinDetailPageState extends State<AnichinDetailPage> {
         builder: (context, snapshot) {
           final info = snapshot.data;
           final episodes =
-              (info?['episodes'] as List<String>?) ?? const <String>[];
+              (info?['episodes'] as List<EpisodeLink>?) ?? const <EpisodeLink>[];
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -403,11 +413,61 @@ class _AnichinDetailPageState extends State<AnichinDetailPage> {
                 ...episodes.map((e) => ListTile(
                       dense: true,
                       leading: const Icon(Icons.play_circle_outline),
-                      title: Text(e),
+                      title: Text(e.label),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => EpisodePlayerPage(
+                            title: e.label,
+                            url: e.url,
+                          ),
+                        ),
+                      ),
                     )),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class EpisodePlayerPage extends StatefulWidget {
+  final String title;
+  final String url;
+
+  const EpisodePlayerPage({required this.title, required this.url, super.key});
+
+  @override
+  State<EpisodePlayerPage> createState() => _EpisodePlayerPageState();
+}
+
+class _EpisodePlayerPageState extends State<EpisodePlayerPage> {
+  late final WebViewController _controller;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.black)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (_) => setState(() => _loading = false),
+        ),
+      )
+      ..loadRequest(Uri.parse(widget.url));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: Stack(
+        children: [
+          WebViewWidget(controller: _controller),
+          if (_loading) const Center(child: CircularProgressIndicator()),
+        ],
       ),
     );
   }
